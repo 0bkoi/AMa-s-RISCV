@@ -1,28 +1,15 @@
-/* 板级支持: 时钟、延时、外部器件接线. 换板子只改这一层. */
+/* 板级支持: 时钟、延时、引脚名 */
 #ifndef BSP_H
 #define BSP_H
 
 #include <stdint.h>
 #include "amarisc.h"
 
-#ifdef BOARD_EGO1
 #include "ego1_pins.h"
-#elif defined(BOARD_MES2L100HP)
-#include "mes2l100hp_pins.h"
-#else
-#include "mes50hp_pins.h"
-#endif
 
-#ifdef BOARD_MES2L100HP
-/* MES2L100HP 板载 27MHz 经 GPLL 倍频到 50MHz (见 boards/mes2l100hp 的顶层), 与 MES50HP 一致 */
-#define SYSCLK_HZ 50000000UL
-#else
-#define SYSCLK_HZ 50000000UL /* MES50HP 板载 50MHz, 不经 PLL */
-#endif
+#define SYSCLK_HZ 50000000UL /* EGO1: 100MHz 经 MMCM 变 50MHz, 见 boards/ego1/ego1_top.v */
 
-/* 仿真时把毫秒换算出的周期数按比例缩小。屏幕初始化的延时(0x01/0x11/0x29 等
- * 合计 0.5 秒)按真实计数要 2600 万拍, 纯仿真跑不动; 按 1000 倍缩到 2.6 万拍。
- * 默认 1, 实机行为与原来完全一致。仿真构建用 -DSIM_CYCLE_DIV=1000。 */
+/* 仿真时把毫秒换算出的周期数按比例缩小, 默认 1 (实机); 仿真构建用 -DSIM_CYCLE_DIV=1000 */
 #ifndef SIM_CYCLE_DIV
 #define SIM_CYCLE_DIV 1
 #endif
@@ -42,7 +29,5 @@ static inline uint32_t bsp_ms_to_cycles(uint32_t ms)
 {
     return ms * DELAY_CYCLES_PER_MS;
 }
-
-// 实际两个板子的外设资源差异较大. 此处不强制统一bsp遮蔽.
 
 #endif

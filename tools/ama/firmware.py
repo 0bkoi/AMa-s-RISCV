@@ -14,27 +14,13 @@ from .local import app_local, tool
 
 SW_LIB = [
     'sw/startup.S',
-    'sw/drivers/spi.c',
     'sw/drivers/uart.c',
-    'sw/drivers/i2c.c',
     'sw/bsp/bsp.c',
-    'sw/components/key/key.c',
-    'sw/components/hdmi/ms7210.c',
-    'sw/components/hdmi/ms7200.c',
-    'sw/components/lcd/lcd_io.c',
-    'sw/components/lcd/lcd.c',
-    'sw/components/lcd/st7789.c',
-    'sw/components/lcd/st7735.c',
-    'sw/components/lcd/ili9341.c',
 ]
 SW_INC = [
     'sw/device',
     'sw/drivers',
     'sw/bsp',
-    'sw/components/key',
-    'sw/components/lcd',
-    'sw/components/hdmi',
-    'sw/nn',
 ]
 CFLAGS = [
     '-march=rv32i_zicsr',
