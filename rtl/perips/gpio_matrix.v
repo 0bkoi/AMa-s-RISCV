@@ -21,22 +21,14 @@ module gpio_matrix #(
     output reg [127:0] io_oe,
     input wire [127:0] io_i,
     input wire uart_tx_i,
-    output wire uart_rx_o,
-    input wire spi_sck_i,
-    input wire spi_mosi_i,
-    output wire spi_miso_o,
-    input wire uart2_tx_i,
-    output wire uart2_rx_o,
-    input wire i2s_bclk_i,
-    input wire i2s_lrck_i,
-    input wire i2s_dout_i
+    output wire uart_rx_o
 );
 
     reg [127:0] gpio_out, gpio_enable;
     reg [127:0] io_q0, io_q1;  // 引脚是异步输入, 打两拍
     reg [7:0] func_out_sel[0:127];
-    // 输入信号: 0 = UART_RX, 1 = SPI_MISO, 2 = UART2_RX; 0xFF = 不接。地址留了 4 个 (0x400~0x40C), 3 号保留: 写丢弃, 读 0
-    localparam IN_N = 3;
+    // 输入信号: 0 = UART_RX; 0xFF = 不接。地址留了 4 个 (0x400~0x40C), 其余保留: 写丢弃, 读 0
+    localparam IN_N = 1;
     reg [7:0] func_in_sel[0:IN_N-1];
     reg response_valid;
     reg [31:0] data_r;
@@ -47,8 +39,6 @@ module gpio_matrix #(
     assign rsp_valid_o = response_valid;
     assign data_o = data_r;
     assign uart_rx_o = func_in_sel[0] < IO_N ? io_q1[func_in_sel[0][6:0]] : 1'b1;
-    assign spi_miso_o = func_in_sel[1] < IO_N ? io_q1[func_in_sel[1][6:0]] : 1'b0;
-    assign uart2_rx_o = func_in_sel[2] < IO_N ? io_q1[func_in_sel[2][6:0]] : 1'b1;
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
@@ -78,8 +68,6 @@ module gpio_matrix #(
             gpio_out <= 0;
             gpio_enable <= 0;
             func_in_sel[0] <= UART_RX_PIN[7:0];
-            func_in_sel[1] <= 8'hff;
-            func_in_sel[2] <= 8'hff;
         end else if (wen) begin
             if (is_word)
                 case (group)
@@ -120,30 +108,6 @@ module gpio_matrix #(
                 end
                 1: begin
                     io_o[p]  = uart_tx_i;
-                    io_oe[p] = 1;
-                end
-                2: begin
-                    io_o[p]  = spi_sck_i;
-                    io_oe[p] = 1;
-                end
-                3: begin
-                    io_o[p]  = spi_mosi_i;
-                    io_oe[p] = 1;
-                end
-                4: begin
-                    io_o[p]  = uart2_tx_i;
-                    io_oe[p] = 1;
-                end
-                5: begin
-                    io_o[p]  = i2s_bclk_i;
-                    io_oe[p] = 1;
-                end
-                6: begin
-                    io_o[p]  = i2s_lrck_i;
-                    io_oe[p] = 1;
-                end
-                7: begin
-                    io_o[p]  = i2s_dout_i;
                     io_oe[p] = 1;
                 end
                 default: begin

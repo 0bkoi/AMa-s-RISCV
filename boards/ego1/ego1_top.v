@@ -80,15 +80,6 @@ module ego1_top #(
         .rst_n(reset_pipe[15]),
         .io_o(io_o),
         .io_oe(io_oe),
-        .io_i(io_i),
-        // 没有 HDMI: 视频输出不接, 视觉输入接 0
-        .video_pclk(),
-        .video_hsync_n(),
-        .video_vsync_n(),
-        .video_de(),
-        .video_rgb(),
-        .vin_pclk(1'b0),
-        .vin_de(1'b0),
-        .vin_rgb(24'h0)
+        .io_i(io_i)
     );
 endmodule
