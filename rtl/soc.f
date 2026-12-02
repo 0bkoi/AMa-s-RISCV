@@ -31,5 +31,6 @@ rtl/perips/sysctl.v
 rtl/perips/rom.v
 rtl/perips/ram.v
 rtl/perips/gpio_matrix.v
+rtl/perips/seg7.v
 rtl/perips/uart.v
 rtl/soc_top/soc_top.v

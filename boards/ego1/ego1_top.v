@@ -7,7 +7,10 @@ module ego1_top #(
 ) (
     input wire clk,
     input wire rst_n,
-    inout wire [IO_N-1:0] io
+    inout wire [IO_N-1:0] io,
+    output wire [7:0] seg0,
+    output wire [7:0] seg1,
+    output wire [7:0] an
 );
     wire clk50_raw, clk50, feedback_raw, feedback, locked;
     // 100 MHz * 10 / 20 = 50 MHz; VCO = 1000 MHz。
@@ -80,6 +83,9 @@ module ego1_top #(
         .rst_n(reset_pipe[15]),
         .io_o(io_o),
         .io_oe(io_oe),
-        .io_i(io_i)
+        .io_i(io_i),
+        .seg0(seg0),
+        .seg1(seg1),
+        .an(an)
     );
 endmodule

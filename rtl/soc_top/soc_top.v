@@ -13,6 +13,7 @@
 //          0x4000_1000  UART  -- 偏移 0/4/8/C/10: 控制/状态/分频/TX/RX
 //          0x4000_3000  GPIO 矩阵, 见 docs/gpio-matrix.md
 //          0x4000_4000  SYSCTL -- HW_ID / ROM_WE
+//          0x4000_5000  数码管 -- 见 rtl/perips/seg7.v
 //          其余 (含已移除的 SPI 0x4000_2000): 空, 读返回 0, 写被丢弃
 //
 // 未命中任何 rib 从设备的地址不会握手(RIB 没有错误响应通道), 访问会一直等待。
@@ -33,7 +34,12 @@ module soc_top #(
 
     output wire [127:0] io_o,
     output wire [127:0] io_oe,
-    input  wire [127:0] io_i
+    input  wire [127:0] io_i,
+
+    // 数码管 (高电平有效): seg0/an[3:0] 左 4 个, seg1/an[7:4] 右 4 个
+    output wire [7:0] seg0,
+    output wire [7:0] seg1,
+    output wire [7:0] an
 );
 
     // 取指: ibus 直连 ROM 的取指口, 不经过 rib
@@ -64,8 +70,8 @@ module soc_top #(
     wire s4_we, s4_req_valid, s4_req_ready, s4_rsp_valid, s4_rsp_ready;
 
     // 子总线各口从 UART 开始; 第 k 口占 [k*32 +: 32] / [k*4 +: 4] / [k]
-    localparam PERIPH_N = 4;
-    localparam P_UART   = 0, P_SPI = 1, P_MATRIX = 2, P_SYSCTL = 3;  // 1 号口 (原 SPI) 空着, 保持其余外设地址不变
+    localparam PERIPH_N = 5;
+    localparam P_UART   = 0, P_SPI = 1, P_MATRIX = 2, P_SYSCTL = 3, P_SEG7 = 4;  // 1 号口 (原 SPI) 空着, 保持其余外设地址不变
     wire [PERIPH_N*32-1:0] p_addr, p_wdata, p_rdata;
     wire [PERIPH_N*4-1:0] p_sel;
     wire [PERIPH_N-1:0] p_we, p_req_valid, p_req_ready, p_rsp_valid, p_rsp_ready;
@@ -296,6 +302,24 @@ module soc_top #(
         .io_i(io_i),
         .uart_tx_i(uart_tx),
         .uart_rx_o(matrix_uart_rx)
+    );
+
+    // 数码管 (0x4000_5000)
+    seg7 u_seg7 (
+        .clk(clk),
+        .rst_n(rst_n),
+        .addr_i(p_addr[P_SEG7*32+:32]),
+        .data_i(p_wdata[P_SEG7*32+:32]),
+        .sel_i(p_sel[P_SEG7*4+:4]),
+        .we_i(p_we[P_SEG7]),
+        .data_o(p_rdata[P_SEG7*32+:32]),
+        .req_valid_i(p_req_valid[P_SEG7]),
+        .req_ready_o(p_req_ready[P_SEG7]),
+        .rsp_valid_o(p_rsp_valid[P_SEG7]),
+        .rsp_ready_i(p_rsp_ready[P_SEG7]),
+        .seg0(seg0),
+        .seg1(seg1),
+        .an(an)
     );
 
     sysctl #(
