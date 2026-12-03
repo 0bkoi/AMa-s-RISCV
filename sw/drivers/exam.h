@@ -3,9 +3,13 @@
  *   LED       led(n, v)  leds(mask)            n = 0..15, mask 低位对应 led 0
  *   开关      sw(n)  sw_all()                  n = 0..15, 拨上 = 1
  *   按键      key_update() 每轮循环调一次, 然后 key_pressed(KEY_S0) / key_down(KEY_S0)
+ *             key_repeat(KEY_S3, 500, 100)  按下返回 1, 按住 500 ms 后每 100 ms 再返回 1
  *   数码管    seg_dec(n) seg_dec0(n) seg_hex(n) seg_hex0(n) seg_dp(mask) seg_enable(mask) seg_raw(lo, hi)
  *             写一次就一直显示, 扫描由硬件完成, 不阻塞
- *   时间      millis()  delay_ms(n)  every(&last, ms)
+ *   时间      millis()  delay_ms(n)  every(&last, ms)  phase(start, ms)  changed(&last, v)
+ *   秒表      tm_t t; tm_start tm_pause tm_toggle tm_reset tm_set tm_ms     (详见 小工具 一节)
+ *   协程      task_t + CO_BEGIN / CO_WAIT_MS / CO_WAIT_UNTIL / CO_END      (详见 小工具 一节)
+ *   LED       另有 led_toggle(n)  led_get(n)
  *   串口      uart_puts("文字\r\n")  uart_dec(n)  uart_hex(n)  uart_bin(n)   (115200, exam_init 里已打开)
  *             uart_puts 只能发文字, 不能像 printf 那样带 %d; 打印数字用 uart_dec 等
  */
@@ -23,12 +27,20 @@ static const uint8_t exam_led_pin[16] = {PIN_LD2_0, PIN_LD2_1, PIN_LD2_2, PIN_LD
 static const uint8_t exam_sw_pin[16] = {PIN_SW0, PIN_SW1, PIN_SW2, PIN_SW3, PIN_SW4, PIN_SW5, PIN_SW6, PIN_SW7,
     PIN_DIP0, PIN_DIP1, PIN_DIP2, PIN_DIP3, PIN_DIP4, PIN_DIP5, PIN_DIP6, PIN_DIP7};
 
-static inline void led(int n, int on) { io_write(exam_led_pin[n], on); }
+static uint32_t exam_led_mask; /* 记着每个灯现在是亮还是灭, led_toggle 要用 */
+static inline void led(int n, int on)
+{
+    exam_led_mask = (exam_led_mask & ~(1u << n)) | ((uint32_t)(on != 0) << n);
+    io_write(exam_led_pin[n], on);
+}
 static inline void leds(uint32_t mask)
 {
+    exam_led_mask = mask & 0xFFFF;
     for (int i = 0; i < 16; i++)
         io_write(exam_led_pin[i], (mask >> i) & 1);
 }
+static inline int led_get(int n) { return (exam_led_mask >> n) & 1; }
+static inline void led_toggle(int n) { led(n, !led_get(n)); }
 static inline int sw(int n) { return io_read(exam_sw_pin[n]); }
 static inline uint32_t sw_all(void)
 {
@@ -63,6 +75,101 @@ static inline int every(uint32_t *last, uint32_t period)
     return 0;
 }
 
+/*EXAM_HELPERS_BEGIN*/
+/* ---------------- 小工具 ---------------- */
+/* 值变了返回 1: static int last = -1; if (changed(&last, mode)) { 刚切到新模式 } */
+static inline int changed(int *last, int v)
+{
+    if (*last == v)
+        return 0;
+    *last = v;
+    return 1;
+}
+/* 从 start 时刻起每 ms 毫秒翻一次: 前 ms 毫秒是 0, 接着 1, 0, 1 ... 用来闪烁 */
+static inline int phase(uint32_t start, uint32_t ms) { return ((millis() - start) / ms) & 1; }
+
+/* ---------------- 秒表对象 tm_t: 用"累计毫秒"算时间, 没有补拍问题 ----------------
+ *   tm_t t = {0};            tm_start(&t)  tm_pause(&t)  tm_toggle(&t)  tm_reset(&t)
+ *   tm_ms(&t)  已走过的毫秒   tm_set(&t, ms) 把已走时间改成 ms (走着也行)   t.run 是否在走
+ *   秒表 0.01 s 显示: tm_ms(&t) / 10;    倒计时剩余: 24000 - tm_ms(&t)  (到 0 以后自己判断) */
+typedef struct {
+    uint32_t acc, t0;
+    uint8_t run;
+} tm_t;
+static inline uint32_t tm_ms(const tm_t *t) { return t->acc + (t->run ? millis() - t->t0 : 0); }
+static inline void tm_start(tm_t *t)
+{
+    if (!t->run) {
+        t->t0 = millis();
+        t->run = 1;
+    }
+}
+static inline void tm_pause(tm_t *t)
+{
+    if (t->run) {
+        t->acc += millis() - t->t0;
+        t->run = 0;
+    }
+}
+static inline void tm_toggle(tm_t *t)
+{
+    if (t->run)
+        tm_pause(t);
+    else
+        tm_start(t);
+}
+static inline void tm_reset(tm_t *t)
+{
+    t->acc = 0;
+    t->run = 0;
+}
+static inline void tm_set(tm_t *t, uint32_t ms)
+{
+    t->acc = ms;
+    t->t0 = millis();
+}
+
+/* ---------------- 协程宏: 把"做一步, 等一会, 再做一步"写成顺序代码 ----------------
+ * 任务是一个函数, 主循环里每圈调一次; WAIT 不会卡住, 只是这圈先退出, 下圈回来接着往下。
+ *
+ *   task_t flash_co;                              // 放在 main 里或全局, 初值 {0}
+ *   void flash(task_t *c) {
+ *       CO_BEGIN(c);
+ *       leds(0xFFFF);  CO_WAIT_MS(c, 250);
+ *       leds(0);       CO_WAIT_MS(c, 250);
+ *       CO_END(c);                                // 走到这里后回到开头, 下圈重新开始
+ *   }
+ *   主循环: flash(&flash_co);      想让它从头来: task_reset(&flash_co);
+ *
+ * 规则: 1) 任务里要保存的变量不能是普通局部变量, 要放到函数外面或写成 static
+ *       2) 不要在两个 WAIT 之间包 switch;  同一行不要写两个 WAIT
+ *       3) 只跑一次的任务: 自己加一个 done 标志, 或不调用它 */
+typedef struct {
+    uint16_t pc;
+    uint32_t t;
+} task_t;
+#define CO_BEGIN(c) switch ((c)->pc) { case 0:;
+#define CO_WAIT_UNTIL(c, cond)    \
+    do {                          \
+        (c)->pc = __LINE__;       \
+        __attribute__((fallthrough)); \
+        case __LINE__:            \
+            if (!(cond))          \
+                return;           \
+    } while (0)
+#define CO_WAIT_MS(c, ms)                     \
+    do {                                      \
+        (c)->t = millis();                    \
+        (c)->pc = __LINE__;                   \
+        __attribute__((fallthrough));         \
+        case __LINE__:                        \
+            if (millis() - (c)->t < (ms))     \
+                return;                       \
+    } while (0)
+#define CO_END(c) } (c)->pc = 0
+static inline void task_reset(task_t *c) { c->pc = 0; }
+/*EXAM_HELPERS_END*/
+
 /* ---------------- 按键 S0~S4: 消抖 20 ms ---------------- */
 enum { KEY_S0, KEY_S1, KEY_S2, KEY_S3, KEY_S4, KEY_N };
 static uint8_t exam_key_now[KEY_N], exam_key_cnt[KEY_N], exam_key_edge[KEY_N];
@@ -89,6 +196,22 @@ static inline void key_update(void)
 }
 static inline int key_pressed(int k) { return exam_key_edge[k]; } /* 刚按下的那一轮 */
 static inline int key_down(int k) { return exam_key_now[k]; }     /* 正按着 */
+
+/* 按键连发: 按下那一刻返回 1; 按住满 first 毫秒后, 每 period 毫秒再返回 1。
+ * 用法: if (key_repeat(KEY_S3, 500, 100)) n++;   每轮循环对同一个键只调一次 */
+static inline int key_repeat(int k, uint32_t first, uint32_t period)
+{
+    static uint32_t next[KEY_N];
+    if (key_pressed(k)) {
+        next[k] = millis() + first;
+        return 1;
+    }
+    if (key_down(k) && (int32_t)(millis() - next[k]) >= 0) {
+        next[k] += period;
+        return 1;
+    }
+    return 0;
+}
 
 /* ---------------- 数码管 (8 位, 左边是高位) ---------------- */
 static inline void seg_dec(uint32_t n) /* 十进制, 0..99999999, 前面的 0 不显示 */
