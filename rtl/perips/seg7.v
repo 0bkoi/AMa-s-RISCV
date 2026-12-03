@@ -168,8 +168,10 @@ module seg7 (
     end
 
     // 左组第 idx 个管 = 右数第 7-idx 个; 右组第 idx 个管 = 右数第 3-idx 个
+    // 每列的头尾各留 10 us 全部熄灭, 段码只在位选全关时才换, 否则关断慢的那一位会拖尾 (鬼影)
+    wire dead = (div < 16'd500) || (div >= 16'd49500);
     always @(posedge clk) begin
-        an <= 8'h11 << idx;
+        an <= dead ? 8'h00 : (8'h11 << idx);
         seg0 <= code[3'd7-{1'b0, idx}];
         seg1 <= code[3'd3-{1'b0, idx}];
     end
