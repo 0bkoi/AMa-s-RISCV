@@ -70,3 +70,16 @@ LD1_6,H6,out
 LD1_7,K1,out
 UART_TX,T4,out
 UART_RX,N5,in
+DAC_D0,T8,out
+DAC_D1,R8,out
+DAC_D2,T6,out
+DAC_D3,R7,out
+DAC_D4,U6,out
+DAC_D5,U7,out
+DAC_D6,V9,out
+DAC_D7,U9,out
+DAC_ILE,R5,out
+DAC_CS_N,N6,out
+DAC_WR1_N,V6,out
+DAC_WR2_N,R6,out
+DAC_XFER_N,V7,out

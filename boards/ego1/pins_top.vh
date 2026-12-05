@@ -1,5 +1,5 @@
 // 由 ama gen pins 生成, 不要手改
-`define IO_N 71
+`define IO_N 84
 `define UART_TX_PIN 69
 `define UART_RX_PIN 70
 `define PIN_J5_1 0
@@ -73,6 +73,19 @@
 `define PIN_LD1_7 68
 `define PIN_UART_TX 69
 `define PIN_UART_RX 70
+`define PIN_DAC_D0 71
+`define PIN_DAC_D1 72
+`define PIN_DAC_D2 73
+`define PIN_DAC_D3 74
+`define PIN_DAC_D4 75
+`define PIN_DAC_D5 76
+`define PIN_DAC_D6 77
+`define PIN_DAC_D7 78
+`define PIN_DAC_ILE 79
+`define PIN_DAC_CS_N 80
+`define PIN_DAC_WR1_N 81
+`define PIN_DAC_WR2_N 82
+`define PIN_DAC_XFER_N 83
 `define IO_INOUT_MASK 128'h000000000000000000000000ffffffff
-`define IO_OUT_MASK 128'h000000000000003fffe0000000000000
+`define IO_OUT_MASK 128'h00000000000fffbfffe0000000000000
 `define IO_IN_N_MASK 128'h00000000000000000000000000000000
