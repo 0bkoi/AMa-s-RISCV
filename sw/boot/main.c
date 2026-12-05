@@ -58,6 +58,16 @@ static void go(void)
 
 void main(void)
 {
+    if (*(volatile uint32_t *)0) {
+        // 已经有程序 (按了 S6 或下载前的复位): 等待的 0.2 s 里数码管全灭, 像普通复位
+        SEG7->EN = 0;
+    } else {
+        // 没有程序 (刚上电): 显示 "HELLO", 表示软核已加载、在等下载; 程序启动后由程序自己改显示
+        // 段码 {a,b,c,d,e,f,g,dp}: H=6E E=9E L=1C O=FC; RAW_H 是左边 4 个管, 最高字节最左
+        SEG7->RAW_H = 0x6E9E1C1Cu;
+        SEG7->RAW_L = 0xFC000000u;
+        SEG7->CTRL = SEG7_CTRL_RAW;
+    }
     UART1->CTRL = 3;
     UART1->BAUD = SYSCLK_HZ / 115200 - 1;
     UART1->STATUS = 0;
