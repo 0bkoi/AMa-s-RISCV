@@ -20,6 +20,6 @@ int main(void)
         seg_dec0(t);
         seg_dp(1 << 2); /* 小数点在右数第 3 个管: 秒.百分秒 */
         leds(sw_all());
-        /* 调试打印示例: uart_dec(t); uart_puts("\r\n"); (放在循环里会刷屏, 只在变化时打) */
+        /* 调试打印示例: uart_dec(t); exam_puts("\r\n"); (放在循环里会刷屏, 只在变化时打) */
     }
 }

@@ -12,8 +12,8 @@
  *   LED       另有 led_toggle(n)  led_get(n)
  *   复位      soft_reset()  程序从头重新跑 (板上 S6 也是复位, 约 0.2 s 后重新运行程序)
  *   DAC       dac(v)  v = 0..255 输出到 J2 (DAC0832, 要带 DAC 的 SoC 位流)
- *   串口      uart_puts("文字\r\n")  uart_dec(n)  uart_hex(n)  uart_bin(n)   (115200, exam_init 里已打开)
- *             uart_puts 只能发文字, 不能像 printf 那样带 %d; 打印数字用 uart_dec 等
+ *   串口      exam_puts("文字\r\n")  uart_dec(n)  uart_hex(n)  uart_bin(n)   (115200, exam_init 里已打开)
+ *             exam_puts 只能发文字, 不能像 printf 那样带 %d; 打印数字用 uart_dec 等
  */
 #ifndef EXAM_H
 #define EXAM_H
