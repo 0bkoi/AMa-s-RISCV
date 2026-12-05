@@ -1,3 +1,4 @@
 * text=auto eol=lf
 tests/nn/*.raw binary
 tests/nn/*.npz binary
+*.bat text eol=crlf
