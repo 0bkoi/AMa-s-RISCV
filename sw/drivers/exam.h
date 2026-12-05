@@ -10,6 +10,8 @@
  *   秒表      tm_t t; tm_start tm_pause tm_toggle tm_reset tm_set tm_ms     (详见 小工具 一节)
  *   协程      task_t + CO_BEGIN / CO_WAIT_MS / CO_WAIT_UNTIL / CO_END      (详见 小工具 一节)
  *   LED       另有 led_toggle(n)  led_get(n)
+ *   复位      soft_reset()  程序从头重新跑 (板上 S6 也是复位, 约 0.2 s 后重新运行程序)
+ *   DAC       dac(v)  v = 0..255 输出到 J2 (DAC0832, 要带 DAC 的 SoC 位流)
  *   串口      uart_puts("文字\r\n")  uart_dec(n)  uart_hex(n)  uart_bin(n)   (115200, exam_init 里已打开)
  *             uart_puts 只能发文字, 不能像 printf 那样带 %d; 打印数字用 uart_dec 等
  */
@@ -20,6 +22,38 @@
 #include "bsp.h"
 #include "io.h"
 #include "uart.h"
+
+/* ---------------- 编译器要用的 memset / memcpy ----------------
+ * 没有 C 库 (-nostdlib)。像 int a[16] = {0}; 这样的写法编译器会自动调用 memset,
+ * 不给出来就会链接报错 undefined reference to `memset'。weak: 多个 .c 都包含也不冲突。 */
+#define EXAM_LIBC __attribute__((weak, optimize("no-tree-loop-distribute-patterns")))
+EXAM_LIBC void *memset(void *d, int c, unsigned int n)
+{
+    unsigned char *p = d;
+    while (n--)
+        *p++ = (unsigned char)c;
+    return d;
+}
+EXAM_LIBC void *memcpy(void *d, const void *s, unsigned int n)
+{
+    unsigned char *p = d;
+    const unsigned char *q = s;
+    while (n--)
+        *p++ = *q++;
+    return d;
+}
+EXAM_LIBC void *memmove(void *d, const void *s, unsigned int n)
+{
+    unsigned char *p = d;
+    const unsigned char *q = s;
+    if (p < q)
+        while (n--)
+            *p++ = *q++;
+    else
+        while (n--)
+            p[n] = q[n];
+    return d;
+}
 
 /* ---------------- LED 和开关: 编号 0..15 ---------------- */
 static const uint8_t exam_led_pin[16] = {PIN_LD2_0, PIN_LD2_1, PIN_LD2_2, PIN_LD2_3, PIN_LD2_4, PIN_LD2_5,
@@ -173,6 +207,7 @@ static inline void task_reset(task_t *c) { c->pc = 0; }
 /* ---------------- 按键 S0~S4: 消抖 20 ms ---------------- */
 enum { KEY_S0, KEY_S1, KEY_S2, KEY_S3, KEY_S4, KEY_N };
 static uint8_t exam_key_now[KEY_N], exam_key_cnt[KEY_N], exam_key_edge[KEY_N];
+static uint32_t exam_key_t[KEY_N]; /* 每个键最近一次按下的时刻 (毫秒), key_repeat 用 */
 
 static inline void key_update(void)
 {
@@ -189,8 +224,10 @@ static inline void key_update(void)
         else if (++exam_key_cnt[i] >= 4) {
             exam_key_now[i] = r;
             exam_key_cnt[i] = 0;
-            if (r)
+            if (r) {
                 exam_key_edge[i] = 1;
+                exam_key_t[i] = last;
+            }
         }
     }
 }
@@ -201,13 +238,21 @@ static inline int key_down(int k) { return exam_key_now[k]; }     /* 正按着 *
  * 用法: if (key_repeat(KEY_S3, 500, 100)) n++;   每轮循环对同一个键只调一次 */
 static inline int key_repeat(int k, uint32_t first, uint32_t period)
 {
-    static uint32_t next[KEY_N];
+    static uint32_t next[KEY_N], seen[KEY_N];
+    uint32_t now = millis();
     if (key_pressed(k)) {
-        next[k] = millis() + first;
+        seen[k] = exam_key_t[k];
+        next[k] = now + first;
         return 1;
     }
-    if (key_down(k) && (int32_t)(millis() - next[k]) >= 0) {
-        next[k] += period;
+    if (!key_down(k))
+        return 0;
+    if (seen[k] != exam_key_t[k]) { /* 按下那一轮没调到 (比如被 && 跳过了): 从按下时刻算, 不补发 */
+        seen[k] = exam_key_t[k];
+        next[k] = exam_key_t[k] + first;
+    }
+    if ((int32_t)(now - next[k]) >= 0) {
+        next[k] = now + period; /* 不追赶: 隔了很久没调用也只返回一次 */
         return 1;
     }
     return 0;
@@ -267,9 +312,34 @@ static inline void uart_bin(uint32_t n) /* 二进制 16 位 */
         uart_putc(CONSOLE_UART, '0' + ((n >> i) & 1));
 }
 
+/* 软复位: 程序从头重新跑 (变量回到初值, 外设由 exam_init 重新设置), 效果和按 S6 差不多但不等 bootloader。
+ * 用法: if (key_pressed(KEY_S4)) soft_reset(); */
+static inline void soft_reset(void)
+{
+    __asm__ volatile("jalr zero, zero, 0" ::: "memory");
+    __builtin_unreachable();
+}
+
+/* ---------------- DAC0832 (8 位 D/A, 输出在 J2) ----------------
+ * dac(v)   v = 0..255, 马上输出 0832 直通方式 (exam_init 里已设好控制线)。0832 建立时间约 1 us。
+ * 只有带 DAC 的 SoC 位流 (2026-12-05 以后的 soc\ego1_soc.bit) 才接了这些引脚; 旧位流上调用不出错, 只是没输出。 */
+#define DAC_SHIFT (PIN_DAC_D0 - 64) /* DAC_D0..D7 是 GPIO 第 2 个字里连续的 8 位 */
+static inline void dac(uint32_t v)
+{
+    uint32_t o = IO_MATRIX->OUT[2] & ~(0xFFUL << DAC_SHIFT);
+    IO_MATRIX->OUT[2] = o | ((v & 0xFFUL) << DAC_SHIFT); /* 一次写入, 8 根线同时变 */
+}
+
 /* ---------------- 初始化 ---------------- */
 static inline void exam_init(void)
 {
+    /* DAC0832 直通: ILE = 1, CS# WR1# WR2# XFER# = 0, 两级锁存一直打开 */
+    io_write(PIN_DAC_ILE, 1);
+    io_write(PIN_DAC_CS_N, 0);
+    io_write(PIN_DAC_WR1_N, 0);
+    io_write(PIN_DAC_WR2_N, 0);
+    io_write(PIN_DAC_XFER_N, 0);
+    dac(0);
     uart_init(CONSOLE_UART, SYSCLK_HZ, 115200);
     for (int i = 0; i < 16; i++) {
         io_dir(exam_led_pin[i], IO_OUTPUT);
