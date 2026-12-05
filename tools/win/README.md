@@ -17,7 +17,7 @@ tools/win/pack.py --bit <ego1 位流>      # 顺便把位流放进 soc\ego1_soc.
 | `ama-lite\C说明.txt` | 本目录 (转成 GBK + CRLF, Win7 记事本才认) |
 | `ama-lite\sw\` | 仓库的 `sw/` (只取 exam.h 用到的文件) |
 | `ama-lite\exam\main.c` | 空模板 |
-| `answers\` | `sw/app/basketball`、`timer`、`lab1_comb`~`lab6_wave` |
+| `answers\` | `sw/app/basketball`、`timer`、`counter`、`lab1_comb`~`lab6_wave` |
 | `riscv-selftest\` | 本目录 `selftest/`: 只检查编译器能不能跑 |
 
 坑 (都踩过):
